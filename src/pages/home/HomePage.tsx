@@ -269,6 +269,9 @@ export default function HomePage() {
       </Box>
 
       <Flex as="footer" mt="16" pt="6" borderTopWidth="1px" borderColor="rgba(39, 73, 138, 0.7)" gap="5" wrap="wrap" color="haze" fontSize="sm">
+        <Link href={`${import.meta.env.BASE_URL}mirai/`} color="sky">
+          その未来、もう来た？（SF の舞台の年表）
+        </Link>
         <Link href="https://github.com/nemdull/sf-meter-api" color="sky" target="_blank" rel="noreferrer">
           API のコード（Go）
         </Link>

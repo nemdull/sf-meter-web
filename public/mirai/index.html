@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0d0f11">
+<meta name="description" content="SF が描いた未来を、空港の到着案内板に見立てて年順に並べました。ブレードランナー、AKIRA、ドラえもんなど 14 本。あの未来は、もう来た？">
+<meta property="og:type" content="website">
+<meta property="og:title" content="その未来、もう来た？｜SF Meter">
+<meta property="og:description" content="SF が描いた未来を、空港の到着案内板に見立てて年順に並べました。ブレードランナー、AKIRA、ドラえもんなど 14 本。あの未来は、もう来た？">
+<meta property="og:url" content="https://nemdull.github.io/sf-meter-web/mirai/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:,">
+<title>その未来、もう来た？</title>
+<!--
+  その未来、もう来た？ — SF の「舞台の年」を、到着案内板に見立てた 1 ページ（試作 2026-12-19）
+  ・外への通信なし：書体・画像・スクリプトを読み込まない。出典は、押したときに新しいタブで開くリンクだけ
+  ・入力（生まれ年）は画面の中だけで使い、保存も送信もしない
+  ・SF Meter の 1 ページとして public/mirai/ に置く（ビルドでそのまま /sf-meter-web/mirai/ に出る）。
+    CSP は head の meta（外へは何も読みに行かない）
+  ・年と内容の出典は、下の FLIGHTS と SRC に 1 件ずつ（確認日 2026-12-19）
+-->
+<style>
+/* レイアウト: 1 列の到着案内板。上に黄色の「到着」サイン、その下にフラップ式の行が年順に並ぶ。色は暗い板 1 つに決め打ち。 */
+:root{
+  color-scheme:dark;
+  --wall:#0d0f11;      /* 壁 */
+  --board:#16181b;     /* 案内板の地 */
+  --flap:#262a2f;      /* フラップの上半分 */
+  --flap-lo:#1e2226;   /* フラップの下半分 */
+  --seam:#08090a;      /* フラップの継ぎ目・行の境 */
+  --line:#2c3136;
+  --text:#f2efe7;      /* 表示の白（少し黄み） */
+  --dim:#a5abb1;
+  --sign:#f7c800;      /* 到着サインの黄 */
+  --sign-ink:#17140a;
+  --ok:#62d894;        /* 到着 */
+  --part:#d9e56c;      /* 一部到着 */
+  --late:#ffa03c;      /* 遅延 */
+  --off:#ff6b6b;       /* 欠航 */
+  --ahead:#8fc7ff;     /* これから */
+  --jp:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",Meiryo,sans-serif;
+  --num:"DIN Alternate","Bahnschrift","Roboto Condensed","Helvetica Neue","Arial Narrow","Hiragino Sans","Noto Sans JP",sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--wall);color:var(--text);font-family:var(--jp);font-size:15px;line-height:1.65;-webkit-text-size-adjust:100%}
+.wrap{max-width:540px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 56px;display:flex;flex-direction:column;gap:18px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* 到着サイン */
+.plate{display:flex;align-items:center;gap:9px;background:var(--sign);color:var(--sign-ink);padding:8px 12px;border-radius:4px}
+.picto{width:28px;height:28px;flex:none}
+.plate b{font-size:22px;font-weight:800;letter-spacing:.1em;line-height:1}
+.plate i{font:600 12px/1 var(--num);letter-spacing:.1em;text-transform:uppercase}
+.clock{margin-left:auto;font:700 15px/1 var(--num);font-variant-numeric:tabular-nums;letter-spacing:.03em}
+h1{margin:16px 0 6px;font-size:clamp(28px,8.4vw,40px);line-height:1.2;font-weight:800;text-wrap:balance}
+.lede{margin:0;color:var(--dim);font-size:14px}
+
+/* 内訳 */
+.tally{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--board);border:1px solid var(--line);border-radius:6px}
+.tally li{padding:10px 2px 8px;text-align:center;display:flex;flex-direction:column;gap:4px;border-left:1px solid var(--line)}
+.tally li:first-child{border-left:0}
+.tally b{font:700 24px/1 var(--num);font-variant-numeric:tabular-nums;color:var(--c)}
+.tally span{font-size:11px;line-height:1.2;color:var(--dim)}
+.s-arrived{--c:var(--ok)}.s-partly{--c:var(--part)}.s-late{--c:var(--late)}.s-off{--c:var(--off)}.s-ahead{--c:var(--ahead)}.s-due{--c:var(--sign)}
+
+/* 生まれ年 */
+.you{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 10px}
+.you label{font-size:13px;color:var(--dim)}
+.you select{justify-self:start;min-height:44px;padding:8px 12px;font:700 16px/1.2 var(--num);color:var(--text);background:var(--flap);border:1px solid var(--line);border-radius:4px}
+.you select:focus-visible{outline:2px solid var(--sign);outline-offset:2px}
+.you p{grid-column:1/-1;margin:0;font-size:14px}
+.you p b{color:var(--sign);font-weight:700}
+
+/* 案内板 */
+.hint{margin:0 0 -10px;font-size:12px;color:var(--dim)}
+.board{background:var(--board);border:1px solid var(--line);border-radius:6px;padding:2px 10px 4px}
+.cols{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:8px;padding:9px 2px 7px;font-size:11px;letter-spacing:.12em;color:var(--sign);border-bottom:1px solid var(--line)}
+.rows{list-style:none;margin:0;padding:0}
+.rows>li{border-bottom:1px solid var(--seam)}
+.rows>li:last-child{border-bottom:0}
+.row-btn{all:unset;box-sizing:border-box;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:56px;padding:10px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.row-btn:focus-visible{outline:2px solid var(--sign);outline-offset:1px;border-radius:3px}
+.yr{display:flex;gap:2px}
+.yr i,.st{background:linear-gradient(var(--flap) 0 calc(50% - .5px),var(--seam) calc(50% - .5px) calc(50% + .5px),var(--flap-lo) calc(50% + .5px) 100%);border-radius:3px}
+.yr i{display:grid;place-items:center;width:17px;height:27px;font:700 18px/1 var(--num);font-variant-numeric:tabular-nums;color:var(--text)}
+.this-year .yr i{color:var(--sign)}
+.what{display:flex;flex-direction:column;gap:2px;min-width:0}
+.what strong{font-size:15px;font-weight:700;line-height:1.35;line-break:strict}
+.what .w{display:inline-block;max-width:100%}
+.tag{display:inline-block;margin-right:6px;padding:2px 5px;font-size:11px;font-style:normal;font-weight:800;line-height:1.2;vertical-align:2px;color:var(--sign-ink);background:var(--sign);border-radius:2px}
+.cargo{font-size:12px;line-height:1.4;color:var(--dim);line-break:strict}
+.st{justify-self:end;display:inline-flex;align-items:center;gap:6px;padding:8px 7px;font:700 13px/1 var(--jp);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--c)}
+.lamp{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+.detail{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:6px 8px;margin:0;padding:2px 2px 14px;font-size:13.5px;line-height:1.7}
+.detail dt{padding-top:3px;font-size:11px;letter-spacing:.12em;color:var(--sign)}
+.detail dd{margin:0;overflow-wrap:anywhere}
+.detail a{color:var(--ahead);text-underline-offset:3px}
+.detail a:focus-visible{outline:2px solid var(--sign);outline-offset:2px}
+.now{display:flex;align-items:center;gap:10px;padding:10px 2px;font-size:12px;letter-spacing:.06em;color:var(--sign)}
+.now::before,.now::after{content:"";flex:1;height:2px;background:repeating-linear-gradient(90deg,var(--sign) 0 8px,transparent 8px 14px)}
+.mark{display:flex;align-items:center;gap:8px;padding:8px 2px;font-size:12px;letter-spacing:.04em}
+.mark::before{content:"";flex:none;width:9px;height:9px;border:2px solid var(--text);border-radius:50%}
+
+/* 1 枚にする */
+.share{display:grid;gap:12px}
+.make{appearance:none;width:100%;min-height:50px;padding:13px 16px;border:0;border-radius:4px;font:800 16px/1.3 var(--jp);color:var(--sign-ink);background:var(--sign);cursor:pointer}
+.make:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+.shot{margin:0;display:grid;gap:8px}
+.shot img{display:block;width:100%;max-width:100%;height:auto;border:1px solid var(--line);border-radius:4px}
+.shot figcaption{font-size:13px;color:var(--dim)}
+.foot{display:grid;gap:6px;font-size:12px;color:var(--dim)}
+.foot p{margin:0}
+.foot a{color:var(--text);text-underline-offset:3px}
+
+@media (prefers-reduced-motion:no-preference){
+  .rows:not(.still) .st{animation:flap .45s cubic-bezier(.3,.7,.3,1) backwards;animation-delay:calc(var(--i,0)*55ms + 150ms);transform-origin:50% 0}
+  .tag{animation:blink 1.8s steps(1,end) infinite}
+}
+@keyframes flap{from{transform:perspective(260px) rotateX(-88deg);opacity:.2}60%{transform:perspective(260px) rotateX(14deg);opacity:1}to{transform:none}}
+@keyframes blink{50%{opacity:.5}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="plate">
+      <svg class="picto" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="square"><path d="M7 5 20 18" fill="none"/><path d="M20 8v10H10" fill="none"/><path d="M5 26h22" fill="none"/></svg>
+      <b>到着</b><i>Arrivals</i>
+      <span class="clock" id="clock"></span>
+    </div>
+    <h1>その未来、もう来た？</h1>
+    <p class="lede">SF が描いた未来を、到着便に見立てた案内板です。舞台の年が「到着予定」。</p>
+  </header>
+
+  <ul class="tally" id="tally" aria-label="いまの内訳"></ul>
+
+  <div class="you">
+    <label for="birth">生まれ年</label>
+    <select id="birth"><option value="">選ぶ</option></select>
+    <p id="you-out" aria-live="polite">選ぶと、あなたが追い越した未来を数えます。</p>
+  </div>
+
+  <p class="hint">行を押すと、出典つきの説明が開きます。</p>
+  <section class="board" aria-labelledby="board-h">
+    <h2 class="vh" id="board-h">到着案内</h2>
+    <div class="cols" aria-hidden="true"><span>予定</span><span>作品</span><span>状況</span></div>
+    <ol class="rows" id="rows"></ol>
+  </section>
+
+  <div class="share">
+    <button type="button" class="make" id="make">この案内板を 1 枚の画像にする</button>
+    <figure class="shot" id="shot" hidden>
+      <img id="shot-img" alt="">
+      <figcaption>画像を長押し（パソコンは右クリック）で保存できます。</figcaption>
+    </figure>
+  </div>
+
+  <footer class="foot">
+    <p>年と作品の内容は、各行の出典で確かめました（2026年12月）。「到着・遅延・欠航」は、現実と比べたこのページの見立てです。</p>
+    <p>つくった人：Nemdull ／ <a href="../">SF Meter</a>（SF の技術の実現度メーター）</p>
+  </footer>
+  <noscript><p>このページは JavaScript で案内板を組み立てます。</p></noscript>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  // 出典（確認日 2026-12-19）。[表示名, URL]
+  var SRC = {
+    list: ['Wikipedia 英語版「List of stories set in a future now in the past」', 'https://en.wikipedia.org/wiki/List_of_stories_set_in_a_future_now_past'],
+    bttf2: ['Wikipedia「バック・トゥ・ザ・フューチャー PART2」', 'https://ja.wikipedia.org/wiki/%E3%83%90%E3%83%83%E3%82%AF%E3%83%BB%E3%83%88%E3%82%A5%E3%83%BB%E3%82%B6%E3%83%BB%E3%83%95%E3%83%A5%E3%83%BC%E3%83%81%E3%83%A3%E3%83%BC_PART2'],
+    akira: ['Wikipedia「AKIRA (漫画)」', 'https://ja.wikipedia.org/wiki/AKIRA_(%E6%BC%AB%E7%94%BB)'],
+    tokyo: ['Wikipedia「2020年東京オリンピック」', 'https://ja.wikipedia.org/wiki/2020%E5%B9%B4%E6%9D%B1%E4%BA%AC%E3%82%AA%E3%83%AA%E3%83%B3%E3%83%94%E3%83%83%E3%82%AF'],
+    coil: ['Wikipedia「電脳コイル」', 'https://ja.wikipedia.org/wiki/%E9%9B%BB%E8%84%B3%E3%82%B3%E3%82%A4%E3%83%AB'],
+    com: ['Wikipedia「トゥモロー・ワールド」', 'https://ja.wikipedia.org/wiki/%E3%83%88%E3%82%A5%E3%83%A2%E3%83%AD%E3%83%BC%E3%83%BB%E3%83%AF%E3%83%BC%E3%83%AB%E3%83%89'],
+    gits: ['Wikipedia「攻殻機動隊」', 'https://ja.wikipedia.org/wiki/%E6%94%BB%E6%AE%BB%E6%A9%9F%E5%8B%95%E9%9A%8A'],
+    bebop: ['Wikipedia「カウボーイビバップ」', 'https://ja.wikipedia.org/wiki/%E3%82%AB%E3%82%A6%E3%83%9C%E3%83%BC%E3%82%A4%E3%83%93%E3%83%90%E3%83%83%E3%83%97'],
+    dora: ['Wikipedia「ドラえもん (キャラクター)」', 'https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%81%88%E3%82%82%E3%82%93_(%E3%82%AD%E3%83%A3%E3%83%A9%E3%82%AF%E3%82%BF%E3%83%BC)']
+  };
+
+  // 便の一覧（年順）。
+  // year = 到着予定（舞台の年）／ made = 発表の年／ arrived = のせてくる未来が現実に来たか（yes・partly・no。2026-12 時点の見立て）
+  // dread = 来ないほうがいい未来（予定の年を過ぎたら「欠航」と出す）
+  // title の「|」は、狭い画面で折り返してよい位置（画面には出ない）
+  var FLIGHTS = [
+    { id: 't2', year: 1997, when: '1997年8月29日', title: 'ターミネーター2', made: 1991, by: '1991年の映画',
+      cargo: '審判の日',
+      note: 'AI が人類に核戦争をしかける「審判の日」。作中では、この日に起きることになっていた。',
+      arrived: 'no', dread: true, say: '来なくてよかった便。', src: ['list'] },
+    { id: 'patlabor', year: 1998, when: '1998年〜2002年', title: '機動警察|パトレイバー', made: 1988, by: '1988年〜のアニメ（OVA）',
+      cargo: '働くロボット「レイバー」',
+      note: '「レイバー」と呼ばれるロボットが、社会に溶け込んで働いている。',
+      arrived: 'no', say: '人が乗って働く大型ロボットは、街にまだいない。', src: ['list'] },
+    { id: 'hal', year: 2001, when: '2001年', title: '2001年|宇宙の旅', made: 1968, by: '1968年の映画・小説',
+      cargo: '月の開拓と、人を超える AI',
+      note: '宇宙旅行は日常になり、月は開拓されている。宇宙船には AI の HAL 9000。',
+      arrived: 'no', say: '月に住む人は、まだいない。', src: ['list'] },
+    { id: 'atom', year: 2003, when: '2003年4月7日', title: '鉄腕アトム', made: 1952, by: '1952年〜の漫画',
+      cargo: '人と暮らすロボット',
+      note: '人間とロボットが、同じ社会で暮らしている。アトムの誕生日は 2003 年 4 月 7 日。',
+      arrived: 'no', say: '誕生日は現実でも祝われた。本人は、まだ来ていない。', src: ['list'] },
+    { id: 'bttf2', year: 2015, when: '2015年10月21日', title: 'バック・トゥ・ザ・|フューチャー PART2', made: 1989, by: '1989年の映画',
+      cargo: '空飛ぶ車とホバーボード',
+      note: 'マーティとドクが着いた 30 年後。車は空を飛び、スケボーは宙に浮いている。',
+      arrived: 'partly', say: '腕時計で天気予報を受け取る、などは現実になった。ひもが自動で締まる靴は、ちょうどこの日に正式発表。空飛ぶ車が行き交う街は、まだ。', src: ['bttf2', 'list'] },
+    { id: 'eva', year: 2015, when: '2015年', title: '新世紀|エヴァンゲリオン', made: 1995, by: '1995年のアニメ',
+      cargo: '巨大な人型兵器',
+      note: '子どもたちが巨大な人型兵器に乗りこみ、襲ってくる謎の敵と戦う。',
+      arrived: 'no', say: '人が乗れる巨大ロボットは、まだ来ない。', src: ['list'] },
+    { id: 'br', year: 2019, when: '2019年', title: 'ブレードランナー', made: 1982, by: '1982年の映画',
+      cargo: '人間そっくりの人造人間',
+      note: '人間そっくりの人造人間が、労働力として使われている。舞台は汚染の進んだロサンゼルス。',
+      arrived: 'no', say: '見分けのつかない人造人間は、まだ来ていない。', src: ['list'] },
+    { id: 'akira', year: 2019, when: '2019年', title: 'AKIRA', made: 1982, by: '1982年〜の漫画',
+      cargo: '翌年の東京オリンピック',
+      note: '新首都「ネオ東京」。翌 2020 年の東京オリンピックに向けて、再開発が進んでいる。',
+      arrived: 'yes', say: '現実の「東京2020」も開かれた。ただし 1 年延期で、開幕は 2021 年 7 月 23 日。', src: ['akira', 'tokyo'] },
+    { id: 'sao', year: 2022, when: '2022年11月6日', title: 'ソードアート・|オンライン', made: 2009, by: '2009年〜の小説',
+      cargo: 'フルダイブ型の VR ゲーム',
+      note: '意識ごと仮想世界に入るゲーム「SAO」が、この日に正式サービスを始める。',
+      arrived: 'no', say: 'ゴーグル型の VR は来た。意識ごと入る装置は、まだ。', src: ['list'] },
+    { id: 'coil', year: 2026, when: '202X年（作中の背景に「2026年」）', title: '電脳コイル', made: 2007, by: '2007年のアニメ',
+      cargo: '電脳メガネ',
+      note: '現実の風景に電脳の情報を重ねて見せる「電脳メガネ」が、広く使われている。',
+      arrived: 'partly', say: '情報を重ねて見せるメガネ型の端末は、現実にも出てきた。だれもが掛ける日用品には、なっていない。', src: ['coil'] },
+    { id: 'com', year: 2027, when: '2027年11月', title: 'トゥモロー・|ワールド', made: 2006, by: '2006年の映画',
+      cargo: '子どもが生まれない世界',
+      note: '人類は子どもを授かれなくなり、18 年間ひとりも生まれていない。',
+      arrived: 'no', dread: true, say: '来ないままでいてほしい便。', src: ['com'] },
+    { id: 'gits', year: 2029, when: '2029年〜', title: '攻殻機動隊', made: 1989, by: '1989年〜の漫画',
+      cargo: '電脳化と義体',
+      note: '脳で直接、情報をやり取りする「電脳化」と、人工の身体「義体」が広まっている。',
+      arrived: 'no', say: '脳を直接ネットにつなぐ暮らしは、まだ来ていない。', src: ['gits'] },
+    { id: 'bebop', year: 2071, when: '2071年', title: 'カウボーイ|ビバップ', made: 1998, by: '1998年のアニメ',
+      cargo: '太陽系ぐらし',
+      note: '位相差空間ゲートで惑星のあいだを行き来し、人類は太陽系に生活圏を広げている。',
+      arrived: 'no', say: '人類の家は、いまのところ地球だけ。', src: ['bebop'] },
+    { id: 'dora', year: 2112, when: '2112年9月3日', title: 'ドラえもん', made: 1970, by: '1970年〜の漫画',
+      cargo: 'ネコ型ロボット',
+      note: 'ドラえもんがロボット工場で製造される日。22 世紀から、のび太のもとへやって来る。',
+      arrived: 'no', say: 'ひみつ道具も、まだ届いていない。', src: ['dora'] }
+  ];
+
+  var KINDS = [['arrived', '到着'], ['partly', '一部到着'], ['late', '遅延'], ['off', '欠航'], ['ahead', 'これから']];
+
+  // その便の、いまの状況
+  function statusOf(f, y) {
+    if (f.year > y) return { k: 'ahead', t: 'あと' + (f.year - y) + '年' };
+    if (f.arrived === 'yes') return { k: 'arrived', t: '到着' };
+    if (f.arrived === 'partly') return { k: 'partly', t: '一部到着' };
+    if (f.year === y) return { k: 'due', t: '今年の便' };
+    if (f.dread) return { k: 'off', t: '欠航' };
+    return { k: 'late', t: '遅延' + (y - f.year) + '年' };
+  }
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function plain(t) { return t.split('|').join(''); }
+  function pair(dl, term, text) {
+    var dd = el('dd', '', text);
+    dl.appendChild(el('dt', '', term));
+    dl.appendChild(dd);
+    return dd;
+  }
+
+  function rowEl(f, i, y) {
+    var s = statusOf(f, y);
+    var li = el('li', 'row s-' + s.k + (f.year === y ? ' this-year' : ''));
+    li.id = 'r-' + f.id;
+    li.style.setProperty('--i', i);
+
+    var btn = el('button', 'row-btn');
+    btn.type = 'button';
+    btn.id = 'b-' + f.id;
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'd-' + f.id);
+
+    var yr = el('span', 'yr');
+    yr.setAttribute('aria-hidden', 'true');
+    String(f.year).split('').forEach(function (c) { yr.appendChild(el('i', '', c)); });
+
+    var what = el('span', 'what');
+    var name = el('strong');
+    if (f.year === y) name.appendChild(el('em', 'tag', '今年'));
+    f.title.split('|').forEach(function (w) { name.appendChild(el('span', 'w', w)); });
+    what.appendChild(el('span', 'vh', f.year + '年の予定。'));
+    what.appendChild(name);
+    what.appendChild(el('span', 'cargo', f.cargo));
+
+    var st = el('span', 'st');
+    st.appendChild(el('i', 'lamp'));
+    st.appendChild(document.createTextNode(s.t));
+
+    btn.appendChild(yr);
+    btn.appendChild(what);
+    btn.appendChild(st);
+
+    var dl = el('dl', 'detail');
+    dl.id = 'd-' + f.id;
+    dl.hidden = true;
+    pair(dl, '予定', f.when + ' ／ ' + f.by + '（' + (f.year - f.made) + '年先を描いた）');
+    pair(dl, '未来', f.note);
+    pair(dl, '状況', s.t + '。' + f.say);
+    var dd = pair(dl, '出典', '');
+    f.src.forEach(function (k, n) {
+      if (n) dd.appendChild(document.createTextNode('、'));
+      var a = el('a', '', SRC[k][0]);
+      a.href = SRC[k][1];
+      a.target = '_blank';
+      a.rel = 'noopener';
+      dd.appendChild(a);
+    });
+
+    btn.addEventListener('click', function () {
+      var open = dl.hidden;
+      dl.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    });
+
+    li.appendChild(btn);
+    li.appendChild(dl);
+    return li;
+  }
+
+  function summary(y, birth) {
+    var c = { arrived: 0, partly: 0, late: 0, off: 0, ahead: 0 };
+    var passed = 0, next = null;
+    FLIGHTS.forEach(function (f) {
+      var k = statusOf(f, y).k;
+      c[k === 'due' ? 'ahead' : k] += 1;
+      if (f.year <= y && birth && f.year >= birth) passed += 1;
+      if (!next && f.year > y) next = f;
+    });
+    return { c: c, passed: passed, next: next };
+  }
+
+  var drawn = false;
+  function render() {
+    var now = new Date();
+    var y = now.getFullYear();
+    var birth = parseInt($('birth').value, 10) || 0;
+    var sum = summary(y, birth);
+
+    $('clock').textContent = y + '.' + pad(now.getMonth() + 1) + '.' + pad(now.getDate()) + ' 現在';
+
+    var tally = $('tally');
+    tally.textContent = '';
+    KINDS.forEach(function (kd) {
+      var li = el('li', 's-' + kd[0]);
+      li.appendChild(el('b', '', String(sum.c[kd[0]])));
+      li.appendChild(el('span', '', kd[1]));
+      tally.appendChild(li);
+    });
+
+    var rows = $('rows');
+    rows.textContent = '';
+    if (drawn) rows.classList.add('still');
+    var nowPut = false, markPut = !birth;
+    function nowEl() { return el('li', 'now', 'いま ' + y + '年・この先は到着待ち'); }
+    FLIGHTS.forEach(function (f, i) {
+      if (!markPut && f.year >= birth) { rows.appendChild(el('li', 'mark', birth + '年 あなたが出発')); markPut = true; }
+      if (!nowPut && f.year > y) { rows.appendChild(nowEl()); nowPut = true; }
+      rows.appendChild(rowEl(f, i, y));
+    });
+    if (!nowPut) rows.appendChild(nowEl());
+    drawn = true;
+
+    var out = $('you-out');
+    out.textContent = '';
+    if (!birth) {
+      out.textContent = '選ぶと、あなたが追い越した未来を数えます。';
+    } else {
+      out.appendChild(el('b', '', birth + '年'));
+      out.appendChild(document.createTextNode('生まれのあなたは、'));
+      out.appendChild(el('b', '', sum.passed + '本'));
+      out.appendChild(document.createTextNode('の未来を追い越した。' + (sum.next ? '次の便は ' + sum.next.year + '年『' + plain(sum.next.title) + '』。' : '')));
+    }
+    return { y: y, now: now, birth: birth, sum: sum };
+  }
+
+  // 案内板を 1 枚の画像にする（画面の中だけで描く。どこにも送らない）
+  function drawShot(state) {
+    var css = getComputedStyle(document.documentElement);
+    function v(n, d) { return (css.getPropertyValue(n) || '').trim() || d; }
+    var JP = v('--jp', 'sans-serif'), NUM = v('--num', 'sans-serif');
+    var W = 1080, H = 1350, L = 56, R = W - 56;
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    function fit(text, x, yy, maxW, size, weight, fam) {
+      var t = text;
+      g.font = weight + ' ' + size + 'px ' + fam;
+      while (g.measureText(t).width > maxW && size > 20) { size -= 1; g.font = weight + ' ' + size + 'px ' + fam; }
+      while (g.measureText(t).width > maxW && t.length > 2) { t = t.slice(0, -2) + '…'; }
+      g.fillText(t, x, yy);
+    }
+
+    g.fillStyle = v('--wall', '#0d0f11'); g.fillRect(0, 0, W, H);
+    g.textBaseline = 'middle';
+
+    g.fillStyle = v('--sign', '#f7c800'); g.fillRect(0, 0, W, 116);
+    g.fillStyle = v('--sign-ink', '#17140a');
+    g.font = '800 50px ' + JP; g.fillText('到着', L, 60);
+    g.font = '600 26px ' + NUM; g.fillText('ARRIVALS', L + 128, 63);
+    g.textAlign = 'right'; g.font = '700 34px ' + NUM; g.fillText($('clock').textContent, R, 61); g.textAlign = 'left';
+
+    g.fillStyle = v('--text', '#f2efe7');
+    g.font = '800 66px ' + JP; g.fillText('その未来、もう来た？', L, 194);
+
+    var c = state.sum.c, line;
+    if (state.birth) {
+      line = state.birth + '年生まれは、' + state.sum.passed + '本の未来を追い越した。' + (state.sum.next ? '次は' + state.sum.next.year + '年『' + plain(state.sum.next.title) + '』' : '');
+      g.fillStyle = v('--sign', '#f7c800');
+    } else {
+      line = '到着 ' + c.arrived + '・一部到着 ' + c.partly + '・遅延 ' + c.late + '・欠航 ' + c.off + '・これから ' + c.ahead;
+      g.fillStyle = v('--dim', '#a5abb1');
+    }
+    fit(line, L, 258, R - L, 30, 600, JP);
+
+    var top = 300, bottom = H - 78;
+    var rh = Math.min(66, (bottom - top) / (FLIGHTS.length + 1));
+    var yy = top, nowPut = false;
+    var colors = { arrived: '--ok', partly: '--part', late: '--late', off: '--off', ahead: '--ahead', due: '--sign' };
+    function nowLine() {
+      var cy = yy + rh / 2;
+      g.fillStyle = v('--sign', '#f7c800');
+      g.font = '700 24px ' + JP;
+      var label = 'いま ' + state.y + '年・この先は到着待ち';
+      var w = g.measureText(label).width;
+      g.fillText(label, (W - w) / 2, cy);
+      for (var x = L; x < (W - w) / 2 - 20; x += 22) { g.fillRect(x, cy - 2, 12, 3); }
+      for (var x2 = (W + w) / 2 + 20; x2 < R - 12; x2 += 22) { g.fillRect(x2, cy - 2, 12, 3); }
+      yy += rh;
+    }
+    FLIGHTS.forEach(function (f) {
+      if (!nowPut && f.year > state.y) { nowLine(); nowPut = true; }
+      var s = statusOf(f, state.y), cy = yy + rh / 2;
+      g.fillStyle = f.year === state.y ? v('--sign', '#f7c800') : v('--text', '#f2efe7');
+      g.font = '700 38px ' + NUM; g.fillText(String(f.year), L, cy + 1);
+      g.fillStyle = v(colors[s.k], '#fff');
+      g.textAlign = 'right'; g.font = '700 30px ' + JP; g.fillText(s.t, R, cy); g.textAlign = 'left';
+      var stW = g.measureText(s.t).width;
+      g.fillStyle = v('--text', '#f2efe7');
+      fit(plain(f.title), L + 124, cy, R - L - 124 - Math.max(stW, 150) - 28, 32, 600, JP);
+      g.fillStyle = v('--line', '#2c3136'); g.fillRect(L, yy + rh - 1, R - L, 1);
+      yy += rh;
+    });
+    if (!nowPut) nowLine();
+
+    g.fillStyle = v('--dim', '#a5abb1');
+    g.font = '500 24px ' + JP; g.fillText('SF が描いた「舞台の年」の到着案内', L, H - 40);
+    g.textAlign = 'right'; g.font = '700 24px ' + NUM; g.fillText('SF Meter', R, H - 40); g.textAlign = 'left';
+    return cv.toDataURL('image/png');
+  }
+
+  var sel = $('birth');
+  var thisYear = new Date().getFullYear();
+  for (var b = thisYear; b >= thisYear - 100; b -= 1) {
+    var o = el('option', '', b + '年');
+    o.value = String(b);
+    sel.appendChild(o);
+  }
+  var state = render();
+  sel.addEventListener('change', function () { state = render(); });
+
+  $('make').addEventListener('click', function () {
+    state = { y: state.y, now: state.now, birth: state.birth, sum: state.sum };
+    var img = $('shot-img');
+    img.src = drawShot(state);
+    img.alt = 'その未来、もう来た？ の到着案内板（' + $('clock').textContent + '）';
+    $('shot').hidden = false;
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('shot').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  });
+})();
+</script>
+</body>
+</html>
